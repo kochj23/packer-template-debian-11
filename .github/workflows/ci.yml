@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  packer:
+    name: Packer fmt, init & validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Packer
+        uses: hashicorp/setup-packer@v3
+        with:
+          version: latest
+
+      - name: Check formatting
+        run: packer fmt -check -recursive .
+
+      - name: Initialize plugins
+        run: packer init .
+
+      - name: Validate template
+        env:
+          # Values required only to satisfy variables without defaults so the
+          # template can be evaluated. validate does not contact Proxmox.
+          PKR_VAR_vmid: "9000"
+          PKR_VAR_storage_pool: "local-lvm"
+          PKR_VAR_iso_storage_pool: "local"
+        run: packer validate .
