@@ -5,6 +5,7 @@ Packer configuration for creating Debian 11 virtual machine templates for Proxmo
 ## Requirements
 
 - [Packer](https://www.packer.io/downloads) 1.8.0+
+- [Ansible](https://docs.ansible.com/ansible/latest/installation_guide/index.html) — used to provision the VM during the build
 - [Proxmox VE](https://www.proxmox.com/en/proxmox-ve) 7.3+
 
 ## Minimum background information
@@ -16,6 +17,18 @@ Launching a virtual machine requires an operating system to be installed. VM ins
 Proxmox Templates provide an easy way to deploy many VMs of the same type, but naturally we don't want them to be _completely_ identical. They may need a different hostname, an IP address, etc. This is what _cloud-init_ takes care of.
 
 > Cloud-init is used for initial machine configuration like creating users or preseeding `authorized_keys` file for SSH authentication. You can check out the configuration in [cloud.cfg](http/cloud.cfg) and read more about this in [cloud-init documentation](https://cloudinit.readthedocs.io/en/latest/).
+
+## Provisioning
+
+Once the base OS has been installed via preseed, Packer hands the VM off to [Ansible](https://docs.ansible.com/) to configure it. This is done with the [`ansible` provisioner](https://developer.hashicorp.com/packer/integrations/hashicorp/ansible) in [debian-11-bullseye.build.pkr.hcl](debian-11-bullseye.build.pkr.hcl), which runs the playbook against the running VM. Because the provisioner shells out to `ansible-playbook`, **Ansible must be installed on the machine running `packer build`**.
+
+The playbook lives under [`ansible/`](ansible/):
+
+- [`debian_config.yml`](ansible/debian_config.yml) — the entry playbook. It includes the tasks below in order.
+- [`tasks/baseline.yml`](ansible/tasks/baseline.yml) — upgrades all packages to the latest version and installs a baseline set of tools and dependencies (e.g. `cloud-init`, `curl`, `htop`, `sudo`, `tmux`, `unattended-upgrades`, the matching kernel image and headers).
+- [`tasks/docker.yml`](ansible/tasks/docker.yml) — **installs Docker.** It adds Docker's official APT repository and GPG key, installs Docker Engine, the Docker CLI, containerd, and the Docker Compose plugin, and writes a `/etc/docker/daemon.json` enabling the metrics endpoint.
+
+The result is that every template built from this repository ships with Docker pre-installed and ready to use. If you don't want Docker in your image, remove (or comment out) the `Docker` task include in [`ansible/debian_config.yml`](ansible/debian_config.yml).
 
 ## Creating a new VM Template
 
